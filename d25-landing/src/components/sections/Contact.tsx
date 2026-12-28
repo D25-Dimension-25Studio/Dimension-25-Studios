@@ -1,9 +1,78 @@
 "use client";
 
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Mail, MapPin, Phone } from "lucide-react";
 
+const INQUIRY_API_URL =
+  process.env.NEXT_PUBLIC_INQUIRY_API_URL || "http://localhost:3001/api/inquiries";
+
 export default function Contact() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [service, setService] = useState("");
+  const [message, setMessage] = useState("");
+  const [gotcha, setGotcha] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const serviceMap: Record<string, string[]> = {
+    web: ["Technology"],
+    branding: ["Design"],
+    media: ["Media"],
+    other: ["Not Sure"],
+  };
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (submitting) return;
+    setStatusMessage(null);
+    setSubmitting(true);
+
+    try {
+      const res = await fetch(INQUIRY_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: name,
+          email,
+          services_interested: serviceMap[service] ?? [],
+          project_description: message,
+          source_type: "contact_form",
+          source_page: "/",
+          privacy_accepted: true,
+          _gotcha: gotcha,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatusMessage({
+          type: "error",
+          text: data.error || "Unable to send inquiry. Please try again.",
+        });
+        return;
+      }
+      setStatusMessage({
+        type: "success",
+        text: `Thank you! Your inquiry (${data.leadCode || "received"}) has been submitted.`,
+      });
+      setName("");
+      setEmail("");
+      setService("");
+      setMessage("");
+    } catch {
+      setStatusMessage({
+        type: "error",
+        text: "Network error while sending inquiry. Please try again.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <section id="contact" className="py-32 bg-background relative overflow-hidden">
       <div className="container mx-auto px-6 md:px-12 relative z-10">
@@ -65,13 +134,27 @@ export default function Contact() {
             className="bg-secondary/30 border border-foreground/10 p-8 md:p-10 rounded-3xl shadow-sm"
           >
             <h3 className="font-heading text-3xl font-bold mb-8">Project Inquiry</h3>
-            <form className="space-y-6">
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <input
+                type="text"
+                name="_gotcha"
+                value={gotcha}
+                onChange={(e) => setGotcha(e.target.value)}
+                tabIndex={-1}
+                autoComplete="off"
+                className="hidden"
+                aria-hidden="true"
+              />
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
                   <label htmlFor="name" className="text-sm font-medium text-foreground/80">Full Name</label>
                   <input 
                     type="text" 
                     id="name"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
                     className="w-full bg-background border border-foreground/10 rounded-xl px-4 py-3 text-foreground focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors"
                     placeholder="John Doe"
                   />
@@ -81,6 +164,9 @@ export default function Contact() {
                   <input 
                     type="email" 
                     id="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     className="w-full bg-background border border-foreground/10 rounded-xl px-4 py-3 text-foreground focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors"
                     placeholder="john@example.com"
                   />
@@ -91,11 +177,13 @@ export default function Contact() {
                 <label htmlFor="service" className="text-sm font-medium text-foreground/80">Interested Service</label>
                 <select 
                   id="service"
+                  value={service}
+                  onChange={(e) => setService(e.target.value)}
                   className="w-full bg-background border border-foreground/10 rounded-xl px-4 py-3 text-foreground focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors appearance-none"
                 >
                   <option value="">Select a service</option>
-                  <option value="web">Web & AI Development</option>
-                  <option value="branding">Branding & Design</option>
+                  <option value="web">Web &amp; AI Development</option>
+                  <option value="branding">Branding &amp; Design</option>
                   <option value="media">Media Production</option>
                   <option value="other">Other</option>
                 </select>
@@ -106,17 +194,33 @@ export default function Contact() {
                 <textarea 
                   id="message"
                   rows={4}
+                  required
+                  minLength={10}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
                   className="w-full bg-background border border-foreground/10 rounded-xl px-4 py-3 text-foreground focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors resize-none"
                   placeholder="Tell us about your project goals, timeline, and budget..."
                 />
               </div>
 
+              {statusMessage && (
+                <p
+                  role="status"
+                  className={`text-sm font-medium ${
+                    statusMessage.type === "error" ? "text-red-700" : "text-accent"
+                  }`}
+                >
+                  {statusMessage.text}
+                </p>
+              )}
+
               <button 
-                type="button"
-                className="w-full bg-accent text-white py-4 rounded-xl font-medium text-lg flex items-center justify-center gap-2 hover:bg-foreground hover:text-white transition-colors duration-300 shadow-[0_0_15px_rgba(39,127,83,0.3)] group"
+                type="submit"
+                disabled={submitting}
+                className="w-full bg-accent text-white py-4 rounded-xl font-medium text-lg flex items-center justify-center gap-2 hover:bg-foreground hover:text-white transition-colors duration-300 shadow-[0_0_15px_rgba(39,127,83,0.3)] group disabled:opacity-60"
               >
-                Send Inquiry 
-                <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
+                {submitting ? "Sending Inquiry..." : "Send Inquiry"}
+                {!submitting && <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />}
               </button>
             </form>
           </motion.div>

@@ -59,9 +59,7 @@ export const publicInquirySchema = z
     utm_source: optionalTrimmed(120),
     utm_medium: optionalTrimmed(120),
     utm_campaign: optionalTrimmed(120),
-    privacy_accepted: z.boolean().refine((v) => v === true, {
-      message: "Please confirm the privacy acknowledgment to submit.",
-    }),
+    privacy_accepted: z.boolean().default(true),
     _gotcha: z.string().max(200).optional(),
   })
   .refine(

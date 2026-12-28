@@ -5,7 +5,35 @@ import { checkRateLimit, hashIp } from "@/lib/rate-limit";
 import { dispatchLeadNotifications } from "@/lib/notifications";
 import { LeadRecord } from "@/lib/types";
 
+function getCorsHeaders(request: NextRequest): HeadersInit {
+  const origin = request.headers.get("origin") || "";
+  const allowed = (
+    process.env.ALLOWED_ORIGINS || "http://localhost:3000,https://d25.studio"
+  )
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const allowOrigin = allowed.includes(origin) ? origin : allowed[0] || "http://localhost:3000";
+
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    Vary: "Origin",
+  };
+}
+
+export async function OPTIONS(request: NextRequest) {
+  return new NextResponse(null, {
+    status: 204,
+    headers: getCorsHeaders(request),
+  });
+}
+
 export async function POST(request: NextRequest) {
+  const corsHeaders = getCorsHeaders(request);
+
   const ip =
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     request.headers.get("x-real-ip") ||
@@ -26,7 +54,7 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json(
       { error: "Too many submissions. Please wait a few minutes and try again." },
-      { status: 429 }
+      { status: 429, headers: corsHeaders }
     );
   }
 
@@ -34,7 +62,10 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request payload." },
+      { status: 400, headers: corsHeaders }
+    );
   }
 
   const rawGotcha =
@@ -51,7 +82,7 @@ export async function POST(request: NextRequest) {
         error_message: "Honeypot triggered",
       });
     }
-    return NextResponse.json({ ok: true }, { status: 200 });
+    return NextResponse.json({ ok: true }, { status: 200, headers: corsHeaders });
   }
 
   const parsed = publicInquirySchema.safeParse(body);
@@ -70,7 +101,7 @@ export async function POST(request: NextRequest) {
         error: firstIssue?.message || "Please check the required fields.",
         fieldErrors: parsed.error.flatten().fieldErrors,
       },
-      { status: 400 }
+      { status: 400, headers: corsHeaders }
     );
   }
 
@@ -80,7 +111,7 @@ export async function POST(request: NextRequest) {
         error:
           "Lead storage is not connected yet. Please email hello@d25.studio directly while Supabase credentials are being configured.",
       },
-      { status: 503 }
+      { status: 503, headers: corsHeaders }
     );
   }
 
@@ -123,7 +154,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(
       { error: "Unable to save your inquiry right now. Please try again." },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 
@@ -135,7 +166,6 @@ export async function POST(request: NextRequest) {
     lead_id: insertedLead.id,
   });
 
-  // Dispatch team notifications; never fail the user response if email/webhook fails
   const notifyResult = await dispatchLeadNotifications(insertedLead as LeadRecord);
   await admin
     .from("leads")
@@ -151,6 +181,6 @@ export async function POST(request: NextRequest) {
       leadCode: insertedLead.lead_code,
       message: "Inquiry received. We will review your details and follow up.",
     },
-    { status: 201 }
+    { status: 201, headers: corsHeaders }
   );
 }
