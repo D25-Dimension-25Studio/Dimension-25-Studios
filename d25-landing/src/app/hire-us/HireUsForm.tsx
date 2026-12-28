@@ -4,9 +4,15 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle2, ArrowRight } from "lucide-react";
 
+const INQUIRY_API_URL =
+  process.env.NEXT_PUBLIC_INQUIRY_API_URL || "http://localhost:3001/api/inquiries";
+
 export default function HireUsForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [leadCode, setLeadCode] = useState<string | null>(null);
+  const [gotcha, setGotcha] = useState("");
 
   const [formData, setFormData] = useState({
     firstName: "",
@@ -35,15 +41,54 @@ export default function HireUsForm() {
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setErrorMsg(null);
     setIsSubmitting(true);
-    
-    // Simulate API call
-    setTimeout(() => {
-      setIsSubmitting(false);
+
+    const selectedServices: string[] = [];
+    if (formData.services.webDev) selectedServices.push("Technology");
+    if (formData.services.branding) selectedServices.push("Design");
+    if (formData.services.media) selectedServices.push("Media");
+
+    const params = new URLSearchParams(window.location.search);
+
+    try {
+      const res = await fetch(INQUIRY_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: `${formData.firstName} ${formData.lastName}`.trim(),
+          email: formData.email,
+          phone: formData.phone,
+          company: formData.company,
+          services_interested: selectedServices,
+          budget_range: formData.budget,
+          project_description: formData.projectDetails,
+          source_type: "start_project_form",
+          source_page: "/hire-us",
+          utm_source: params.get("utm_source") || undefined,
+          utm_medium: params.get("utm_medium") || undefined,
+          utm_campaign: params.get("utm_campaign") || undefined,
+          privacy_accepted: true,
+          _gotcha: gotcha,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Unable to submit request. Please try again.");
+        return;
+      }
+
+      setLeadCode(data.leadCode || null);
       setIsSuccess(true);
-    }, 1500);
+    } catch {
+      setErrorMsg("Network error while submitting request. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (isSuccess) {
@@ -56,7 +101,9 @@ export default function HireUsForm() {
         <div className="w-20 h-20 bg-accent/20 rounded-full flex items-center justify-center mx-auto mb-6">
           <CheckCircle2 size={40} className="text-accent" />
         </div>
-        <h3 className="font-heading text-3xl font-bold mb-4">Request Received!</h3>
+        <h3 className="font-heading text-3xl font-bold mb-4">
+          Request Received{leadCode ? ` (${leadCode})` : "!"}
+        </h3>
         <p className="text-muted text-lg mb-8">
           Thank you for reaching out, {formData.firstName}. We've successfully received your project details and one of our experts will be in touch with you shortly.
         </p>
@@ -78,6 +125,16 @@ export default function HireUsForm() {
       className="max-w-4xl mx-auto bg-secondary/30 border border-foreground/5 p-8 md:p-12 rounded-3xl shadow-sm"
     >
       <form onSubmit={handleSubmit} className="space-y-10">
+        <input
+          type="text"
+          name="_gotcha"
+          value={gotcha}
+          onChange={(e) => setGotcha(e.target.value)}
+          tabIndex={-1}
+          autoComplete="off"
+          className="hidden"
+          aria-hidden="true"
+        />
         
         {/* Personal Info */}
         <div>
@@ -162,7 +219,7 @@ export default function HireUsForm() {
                 }`}>
                   {formData.services.webDev && <CheckCircle2 size={12} className="text-white" />}
                 </div>
-                <h4 className="font-medium">Web & Dev</h4>
+                <h4 className="font-medium">Web &amp; Dev</h4>
               </div>
               <p className="text-xs text-muted pl-8">Websites, Apps, AI Agents</p>
             </div>
@@ -224,6 +281,7 @@ export default function HireUsForm() {
               <label className="text-sm font-medium text-foreground">Tell us about your project *</label>
               <textarea 
                 required
+                minLength={10}
                 name="projectDetails"
                 value={formData.projectDetails}
                 onChange={handleInputChange}
@@ -234,6 +292,12 @@ export default function HireUsForm() {
             </div>
           </div>
         </div>
+
+        {errorMsg && (
+          <p role="alert" className="text-sm font-medium text-red-700">
+            {errorMsg}
+          </p>
+        )}
 
         <div className="pt-6">
           <button

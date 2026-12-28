@@ -2,7 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  // @ts-ignore
+  turbopack: {
+    root: __dirname,
+  },
   allowedDevOrigins: ["deflation-elongated-uniquely.ngrok-free.dev", "localhost:3000"],
 };
 
